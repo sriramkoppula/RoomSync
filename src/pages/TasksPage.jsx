@@ -33,7 +33,10 @@ import {
   getUserDisplayName,
   normalizePriority,
   normalizeStatus,
+  resolveMemberName,
   toArray,
+  toBackendPriority,
+  toBackendTaskStatus,
 } from '../utils/formatters';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -43,8 +46,8 @@ const emptyTaskForm = {
   description: '',
   assignedTo: '',
   dueDate: '',
-  priority: 'Medium',
-  status: 'Pending',
+  priority: 'medium',
+  status: 'pending',
 };
 
 export default function TasksPage() {
@@ -112,8 +115,8 @@ export default function TasksPage() {
       description: task.description || '',
       assignedTo: getEntityId(task.assignedTo) || '',
       dueDate: formatDateInput(task.dueDate),
-      priority: normalizePriority(task.priority),
-      status: normalizeStatus(task.status),
+      priority: toBackendPriority(task.priority),
+      status: toBackendTaskStatus(task.status),
     });
     setFormError('');
     setModalOpen(true);
@@ -125,16 +128,23 @@ export default function TasksPage() {
       setFormError('Task title is required.');
       return;
     }
+    if (!form.assignedTo) {
+      setFormError('Please assign this task to a roommate.');
+      return;
+    }
+    if (!form.dueDate) {
+      setFormError('Due date is required.');
+      return;
+    }
 
     const payload = {
-      household: activeHouseholdId,
       householdId: activeHouseholdId,
       title: form.title.trim(),
-      description: form.description.trim() || undefined,
-      assignedTo: form.assignedTo || undefined,
-      dueDate: form.dueDate || undefined,
-      priority: form.priority,
-      status: form.status,
+      description: form.description.trim() || '',
+      assignedTo: form.assignedTo,
+      dueDate: form.dueDate,
+      priority: toBackendPriority(form.priority),
+      status: toBackendTaskStatus(form.status),
     };
 
     setSubmitting(true);
@@ -158,10 +168,14 @@ export default function TasksPage() {
 
   const handleStatusChange = async (task, nextStatus) => {
     const id = getEntityId(task);
+    const backendStatus = toBackendTaskStatus(nextStatus);
+    const displayStatus = normalizeStatus(backendStatus);
     try {
-      await taskService.updateStatus(id, nextStatus);
-      setTasks((prev) => prev.map((t) => (getEntityId(t) === id ? { ...t, status: nextStatus } : t)));
-      toast.success(`Task marked as "${nextStatus}".`);
+      await taskService.updateStatus(id, backendStatus);
+      setTasks((prev) =>
+        prev.map((t) => (getEntityId(t) === id ? { ...t, status: backendStatus } : t))
+      );
+      toast.success(`Task marked as "${displayStatus}".`);
     } catch (err) {
       toast.error(err.formattedMessage || 'Could not update task status.');
     }
@@ -197,8 +211,8 @@ export default function TasksPage() {
 
   const filteredTasks = useMemo(() => {
     return tasks.filter((t) => {
-      const s = normalizeStatus(t.status);
-      const p = normalizePriority(t.priority);
+      const s = toBackendTaskStatus(t.status);
+      const p = toBackendPriority(t.priority);
       return (
         (statusFilter === 'All' || s === statusFilter) &&
         (priorityFilter === 'All' || p === priorityFilter)
@@ -298,8 +312,8 @@ export default function TasksPage() {
             >
               <option value="All">All Statuses</option>
               {TASK_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
+                <option key={s.value} value={s.value}>
+                  {s.label}
                 </option>
               ))}
             </select>
@@ -311,8 +325,8 @@ export default function TasksPage() {
             >
               <option value="All">All Priorities</option>
               {TASK_PRIORITIES.map((p) => (
-                <option key={p} value={p}>
-                  {p}
+                <option key={p.value} value={p.value}>
+                  {p.label}
                 </option>
               ))}
             </select>
@@ -374,10 +388,10 @@ export default function TasksPage() {
                 </thead>
                 <tbody>
                   {filteredTasks.map((task) => {
-                    const status = normalizeStatus(task.status);
+                    const statusValue = toBackendTaskStatus(task.status);
                     const priority = normalizePriority(task.priority);
                     const assigneeName = task.assignedTo
-                      ? getUserDisplayName(task.assignedTo)
+                      ? resolveMemberName(task.assignedTo, members)
                       : 'Unassigned';
 
                     return (
@@ -405,13 +419,13 @@ export default function TasksPage() {
                         <td>
                           <select
                             className="form-select"
-                            value={status}
+                            value={statusValue}
                             onChange={(e) => handleStatusChange(task, e.target.value)}
                             style={{ width: 138, padding: '5px 8px', fontSize: 12.5 }}
                           >
                             {TASK_STATUSES.map((s) => (
-                              <option key={s} value={s}>
-                                {s}
+                              <option key={s.value} value={s.value}>
+                                {s.label}
                               </option>
                             ))}
                           </select>
@@ -646,8 +660,8 @@ export default function TasksPage() {
                 onChange={(e) => setForm((p) => ({ ...p, priority: e.target.value }))}
               >
                 {TASK_PRIORITIES.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
+                  <option key={p.value} value={p.value}>
+                    {p.label}
                   </option>
                 ))}
               </select>
@@ -664,8 +678,8 @@ export default function TasksPage() {
                 onChange={(e) => setForm((p) => ({ ...p, status: e.target.value }))}
               >
                 {TASK_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
+                  <option key={s.value} value={s.value}>
+                    {s.label}
                   </option>
                 ))}
               </select>

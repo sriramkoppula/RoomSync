@@ -28,7 +28,7 @@ export default function RegisterPage() {
     const nextErrors = {
       name: validateName(form.name),
       email: validateEmail(form.email),
-      password: validatePassword(form.password, 6),
+      password: validatePassword(form.password, 8),
       confirmPassword:
         form.confirmPassword !== form.password ? 'Passwords do not match.' : '',
     };
@@ -132,7 +132,7 @@ export default function RegisterPage() {
               id="reg-password"
               type={showPassword ? 'text' : 'password'}
               autoComplete="new-password"
-              placeholder="Minimum 6 characters"
+              placeholder="Minimum 8 characters"
               className={`form-input pad-left pad-right ${errors.password ? 'has-error' : ''}`}
               value={form.password}
               onChange={handleChange('password')}
@@ -147,7 +147,11 @@ export default function RegisterPage() {
               {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
             </button>
           </div>
-          {errors.password && <span className="form-error">{errors.password}</span>}
+          {errors.password ? (
+            <span className="form-error">{errors.password}</span>
+          ) : (
+            <span className="form-hint">Password must be at least 8 characters</span>
+          )}
         </div>
 
         <div className="form-group">

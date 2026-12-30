@@ -12,7 +12,9 @@ const expenseSchema = new mongoose.Schema({
   category: {
     type: String,
     enum: ["rent", "groceries", "electricity", "water", "internet", "maintenance", "transport", "other"],
-    default: "other"
+    default: "other",
+    lowercase: true,
+    trim: true
   },
   paidBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
   splitType: { type: String, enum: ["equal", "custom", "percentage"], default: "equal" },

@@ -25,10 +25,12 @@ import { PAYMENT_METHODS } from '../utils/constants';
 import {
   formatCurrency,
   formatDate,
+  formatPaymentMethodLabel,
   getEntityId,
   getInitials,
   getUserDisplayName,
   normalizeStatus,
+  resolveMemberName,
   toArray,
 } from '../utils/formatters';
 
@@ -49,13 +51,13 @@ export default function SettlementsPage() {
     fromUser: currentUserId || '',
     toUser: '',
     amount: '',
-    method: 'UPI',
+    paymentMethod: 'upi',
     note: '',
   });
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const [actionTarget, setActionTarget] = useState(null); // { item, status: 'Confirmed' | 'Rejected' }
+  const [actionTarget, setActionTarget] = useState(null); // { item, status: 'completed' | 'rejected', label: 'Confirmed' | 'Rejected' }
   const [updatingStatus, setUpdatingStatus] = useState(false);
 
   const loadData = useCallback(async () => {
@@ -75,7 +77,7 @@ export default function SettlementsPage() {
       ]);
       setBalances(toArray(balData, 'balances'));
       setSuggestions(toArray(sugData, 'suggestions'));
-      setHistory(toArray(histData, 'history'));
+      setHistory(toArray(histData, 'settlements'));
     } catch (err) {
       setError(err.formattedMessage || 'Failed to load settlement data.');
       setBalances([]);
@@ -94,10 +96,10 @@ export default function SettlementsPage() {
     setFormError('');
     if (prefill) {
       setForm({
-        fromUser: getEntityId(prefill.from || prefill.fromUser || prefill.payer) || currentUserId,
+        fromUser: currentUserId || getEntityId(prefill.from || prefill.fromUser || prefill.payer),
         toUser: getEntityId(prefill.to || prefill.toUser || prefill.receiver) || '',
         amount: Number(prefill.amount || 0).toFixed(2),
-        method: 'UPI',
+        paymentMethod: 'upi',
         note: '',
       });
     } else {
@@ -108,7 +110,7 @@ export default function SettlementsPage() {
         fromUser: currentUserId || (members[0] ? getEntityId(members[0].user || members[0]) : ''),
         toUser: otherMember ? getEntityId(otherMember.user || otherMember) : '',
         amount: '',
-        method: 'UPI',
+        paymentMethod: 'upi',
         note: '',
       });
     }
@@ -118,12 +120,12 @@ export default function SettlementsPage() {
   const handleRecordPayment = async (e) => {
     e.preventDefault();
     const amountNum = Number(form.amount);
-    if (!form.fromUser || !form.toUser) {
-      setFormError('Select both the payer and recipient.');
+    if (!form.toUser) {
+      setFormError('Select the recipient roommate.');
       return;
     }
-    if (form.fromUser === form.toUser) {
-      setFormError('Payer and recipient must be different roommates.');
+    if (String(form.toUser) === String(currentUserId)) {
+      setFormError('You cannot record a settlement payment to yourself.');
       return;
     }
     if (!Number.isFinite(amountNum) || amountNum <= 0) {
@@ -135,13 +137,11 @@ export default function SettlementsPage() {
     setFormError('');
     try {
       await settlementService.recordPayment({
-        household: activeHouseholdId,
         householdId: activeHouseholdId,
-        from: form.fromUser,
-        to: form.toUser,
+        toUser: form.toUser,
         amount: amountNum,
-        method: form.method,
-        note: form.note.trim() || undefined,
+        paymentMethod: form.paymentMethod,
+        note: form.note.trim(),
       });
       toast.success('Payment recorded and awaiting confirmation.');
       setModalOpen(false);
@@ -158,7 +158,7 @@ export default function SettlementsPage() {
     setUpdatingStatus(true);
     try {
       await settlementService.updateStatus(getEntityId(actionTarget.item), actionTarget.status);
-      toast.success(`Payment ${actionTarget.status.toLowerCase()}.`);
+      toast.success(`Payment ${actionTarget.label.toLowerCase()}.`);
       setActionTarget(null);
       await loadData();
     } catch (err) {
@@ -237,7 +237,7 @@ export default function SettlementsPage() {
               ) : (
                 <div className="flex-col gap-3">
                   {balances.map((item, idx) => {
-                    const name = getUserDisplayName(item.user || item);
+                    const name = resolveMemberName(item.user || item, members);
                     const amount = Number(item.netBalance ?? item.balance ?? item.amount ?? 0);
                     const isPos = amount > 0.009;
                     const isNeg = amount < -0.009;
@@ -294,8 +294,8 @@ export default function SettlementsPage() {
               ) : (
                 <div className="flex-col gap-3">
                   {suggestions.map((sug, idx) => {
-                    const fromName = getUserDisplayName(sug.from || sug.fromUser || sug.payer);
-                    const toName = getUserDisplayName(sug.to || sug.toUser || sug.receiver);
+                    const fromName = resolveMemberName(sug.from || sug.fromUser || sug.payer, members);
+                    const toName = resolveMemberName(sug.to || sug.toUser || sug.receiver, members);
                     return (
                       <div
                         key={sug._id || sug.id || idx}
@@ -368,13 +368,15 @@ export default function SettlementsPage() {
                       return (
                         <tr key={getEntityId(item)}>
                           <td className="font-medium">
-                            {getUserDisplayName(item.from || item.fromUser || item.payer)}
+                            {resolveMemberName(item.from || item.fromUser || item.payer, members)}
                           </td>
                           <td className="font-medium">
-                            {getUserDisplayName(item.to || item.toUser || item.receiver)}
+                            {resolveMemberName(item.to || item.toUser || item.receiver, members)}
                           </td>
                           <td>
-                            <Badge variant="neutral">{item.method || 'Other'}</Badge>
+                            <Badge variant="neutral">
+                              {formatPaymentMethodLabel(item.paymentMethod || item.method)}
+                            </Badge>
                           </td>
                           <td className="text-secondary">{formatDate(item.createdAt || item.date)}</td>
                           <td>
@@ -389,7 +391,9 @@ export default function SettlementsPage() {
                                 <button
                                   type="button"
                                   className="btn btn-success btn-sm"
-                                  onClick={() => setActionTarget({ item, status: 'Confirmed' })}
+                                  onClick={() =>
+                                    setActionTarget({ item, status: 'completed', label: 'Confirmed' })
+                                  }
                                 >
                                   <Check size={14} />
                                   Confirm
@@ -397,7 +401,9 @@ export default function SettlementsPage() {
                                 <button
                                   type="button"
                                   className="btn btn-danger btn-sm"
-                                  onClick={() => setActionTarget({ item, status: 'Rejected' })}
+                                  onClick={() =>
+                                    setActionTarget({ item, status: 'rejected', label: 'Rejected' })
+                                  }
                                 >
                                   <X size={14} />
                                   Reject
@@ -451,25 +457,15 @@ export default function SettlementsPage() {
           <div className="form-grid">
             <div className="form-group">
               <label htmlFor="pay-from" className="form-label">
-                Paid By (From) <span className="required">*</span>
+                Paid By (You)
               </label>
-              <select
+              <input
                 id="pay-from"
-                className="form-select"
-                value={form.fromUser}
-                onChange={(e) => setForm((p) => ({ ...p, fromUser: e.target.value }))}
-              >
-                <option value="">Select roommate</option>
-                {members.map((m) => {
-                  const u = m.user || m;
-                  const uid = getEntityId(u);
-                  return (
-                    <option key={uid} value={uid}>
-                      {getUserDisplayName(u)}
-                    </option>
-                  );
-                })}
-              </select>
+                type="text"
+                className="form-input"
+                value={getUserDisplayName(user)}
+                disabled
+              />
             </div>
 
             <div className="form-group">
@@ -483,15 +479,17 @@ export default function SettlementsPage() {
                 onChange={(e) => setForm((p) => ({ ...p, toUser: e.target.value }))}
               >
                 <option value="">Select roommate</option>
-                {members.map((m) => {
-                  const u = m.user || m;
-                  const uid = getEntityId(u);
-                  return (
-                    <option key={uid} value={uid}>
-                      {getUserDisplayName(u)}
-                    </option>
-                  );
-                })}
+                {members
+                  .filter((m) => String(getEntityId(m.user || m)) !== String(currentUserId))
+                  .map((m) => {
+                    const u = m.user || m;
+                    const uid = getEntityId(u);
+                    return (
+                      <option key={uid} value={uid}>
+                        {getUserDisplayName(u)}
+                      </option>
+                    );
+                  })}
               </select>
             </div>
 
@@ -518,12 +516,12 @@ export default function SettlementsPage() {
               <select
                 id="pay-method"
                 className="form-select"
-                value={form.method}
-                onChange={(e) => setForm((p) => ({ ...p, method: e.target.value }))}
+                value={form.paymentMethod}
+                onChange={(e) => setForm((p) => ({ ...p, paymentMethod: e.target.value }))}
               >
                 {PAYMENT_METHODS.map((method) => (
-                  <option key={method} value={method}>
-                    {method}
+                  <option key={method.value} value={method.value}>
+                    {method.label}
                   </option>
                 ))}
               </select>
@@ -547,12 +545,12 @@ export default function SettlementsPage() {
 
       <ConfirmDialog
         isOpen={Boolean(actionTarget)}
-        title={actionTarget?.status === 'Confirmed' ? 'Confirm Payment' : 'Reject Payment'}
+        title={actionTarget?.status === 'completed' ? 'Confirm Payment' : 'Reject Payment'}
         message={`Are you sure you want to mark this payment of ${formatCurrency(
           actionTarget?.item?.amount
-        )} as ${actionTarget?.status}?`}
-        confirmLabel={actionTarget?.status === 'Confirmed' ? 'Confirm Payment' : 'Reject Payment'}
-        variant={actionTarget?.status === 'Confirmed' ? 'primary' : 'danger'}
+        )} as ${actionTarget?.label}?`}
+        confirmLabel={actionTarget?.status === 'completed' ? 'Confirm Payment' : 'Reject Payment'}
+        variant={actionTarget?.status === 'completed' ? 'primary' : 'danger'}
         loading={updatingStatus}
         onConfirm={handleUpdateStatus}
         onClose={() => setActionTarget(null)}

@@ -6,10 +6,10 @@ export function validateEmail(email) {
   return '';
 }
 
-export function validatePassword(password, minLength = 6) {
+export function validatePassword(password, minLength = 8) {
   if (!password) return 'Password is required.';
   if (password.length < minLength) {
-    return `Password must be at least ${minLength} characters.`;
+    return `Password must be at least ${minLength} characters`;
   }
   return '';
 }

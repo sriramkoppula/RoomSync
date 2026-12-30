@@ -34,11 +34,13 @@ import NoHouseholdPrompt from '../components/NoHouseholdPrompt';
 import Badge from '../components/Badge';
 import { CATEGORY_COLORS, CHART_COLORS, EXPENSE_CATEGORIES, SPLIT_TYPES } from '../utils/constants';
 import {
+  formatCategoryLabel,
   formatCurrency,
   formatDate,
   formatDateInput,
   getEntityId,
   getUserDisplayName,
+  normalizeCategory,
   toArray,
 } from '../utils/formatters';
 import { validateExpenseSplits } from '../utils/validators';
@@ -65,7 +67,7 @@ function ExpenseChartTooltip({ active, payload, label }) {
 const createInitialForm = (currentUserId, memberList) => ({
   title: '',
   amount: '',
-  category: 'Groceries',
+  category: 'groceries',
   date: formatDateInput(new Date()),
   paidBy: currentUserId || (memberList[0] ? getEntityId(memberList[0].user || memberList[0]) : ''),
   description: '',
@@ -186,8 +188,8 @@ export default function ExpensesPage() {
     setForm({
       title: full.title || full.name || '',
       amount: full.amount ?? '',
-      category: full.category || 'Other',
-      date: formatDateInput(full.date || full.createdAt),
+      category: normalizeCategory(full.category),
+      date: formatDateInput(full.expenseDate || full.date || full.createdAt),
       paidBy: getEntityId(full.paidBy) || currentUserId,
       description: full.description || full.notes || '',
       splitType: String(full.splitType || 'equal').toLowerCase(),
@@ -260,34 +262,31 @@ export default function ExpensesPage() {
     }
 
     const total = Number(form.amount);
-    const splits = selectedParticipants.map((p) => {
+    const participants = selectedParticipants.map((p) => {
       if (form.splitType === 'custom') {
-        return { user: p.userId, amount: Number(p.amount) };
+        return { user: p.userId, share: Number(p.amount) };
       }
       if (form.splitType === 'percentage') {
         return {
           user: p.userId,
           percentage: Number(p.percentage),
-          amount: Number(((total * Number(p.percentage)) / 100).toFixed(2)),
         };
       }
       return {
         user: p.userId,
-        amount: Number((total / selectedParticipants.length).toFixed(2)),
       };
     });
 
     const payload = {
-      household: activeHouseholdId,
       householdId: activeHouseholdId,
       title: form.title.trim(),
       amount: total,
-      category: form.category,
-      date: form.date || undefined,
+      category: normalizeCategory(form.category),
+      expenseDate: form.date || undefined,
       paidBy: form.paidBy || currentUserId,
-      description: form.description.trim() || undefined,
+      description: form.description.trim() || '',
       splitType: form.splitType,
-      splits,
+      participants,
     };
 
     setSubmitting(true);
@@ -327,44 +326,49 @@ export default function ExpensesPage() {
   const filteredExpenses = useMemo(() => {
     const q = search.trim().toLowerCase();
     return expenses.filter((exp) => {
-      const matchesCat = categoryFilter === 'All' || exp.category === categoryFilter;
+      const normalizedCat = normalizeCategory(exp.category);
+      const matchesCat = categoryFilter === 'All' || normalizedCat === categoryFilter;
       const matchesSearch =
         !q ||
         String(exp.title || exp.name || '').toLowerCase().includes(q) ||
-        String(exp.category || '').toLowerCase().includes(q) ||
+        normalizedCat.includes(q) ||
+        formatCategoryLabel(normalizedCat).toLowerCase().includes(q) ||
         getUserDisplayName(exp.paidBy).toLowerCase().includes(q);
       return matchesCat && matchesSearch;
     });
   }, [expenses, search, categoryFilter]);
 
+  const summaryObj = summary?.summary || summary;
+
   const totalAmount = useMemo(() => {
-    if (summary?.totalAmount !== undefined) return Number(summary.totalAmount);
-    if (summary?.totalExpenseAmount !== undefined) return Number(summary.totalExpenseAmount);
+    if (summaryObj?.totalExpenses !== undefined) return Number(summaryObj.totalExpenses);
+    if (summaryObj?.totalAmount !== undefined) return Number(summaryObj.totalAmount);
+    if (summaryObj?.totalExpenseAmount !== undefined) return Number(summaryObj.totalExpenseAmount);
     return expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
-  }, [summary, expenses]);
+  }, [summaryObj, expenses]);
 
   const categoryBreakdown = useMemo(() => {
-    if (Array.isArray(summary?.byCategory)) {
-      return summary.byCategory.map((c) => ({
-        name: c.category || c._id || c.name,
-        value: Number(c.total ?? c.amount ?? 0),
-      }));
-    }
-    if (Array.isArray(summary?.categoryBreakdown)) {
-      return summary.categoryBreakdown.map((c) => ({
-        name: c.category || c._id || c.name,
-        value: Number(c.total ?? c.amount ?? 0),
-      }));
-    }
     const map = {};
-    expenses.forEach((e) => {
-      const cat = e.category || 'Other';
-      map[cat] = (map[cat] || 0) + Number(e.amount || 0);
-    });
+    const add = (rawCat, val) => {
+      const key = normalizeCategory(rawCat);
+      map[key] = (map[key] || 0) + Number(val || 0);
+    };
+
+    if (Array.isArray(summaryObj?.byCategory)) {
+      summaryObj.byCategory.forEach((c) => add(c.category || c._id || c.name, c.total ?? c.amount));
+    } else if (summaryObj?.byCategory && typeof summaryObj.byCategory === 'object') {
+      Object.entries(summaryObj.byCategory).forEach(([cat, val]) => add(cat, val));
+    } else if (Array.isArray(summaryObj?.categoryBreakdown)) {
+      summaryObj.categoryBreakdown.forEach((c) => add(c.category || c._id || c.name, c.total ?? c.amount));
+    } else {
+      expenses.forEach((e) => add(e.category, e.amount));
+    }
+
     return Object.entries(map)
-      .map(([name, value]) => ({ name, value }))
+      .map(([key, value]) => ({ key, name: formatCategoryLabel(key), value }))
+      .filter((item) => item.value > 0)
       .sort((a, b) => b.value - a.value);
-  }, [summary, expenses]);
+  }, [summaryObj, expenses]);
 
   const topCategory = categoryBreakdown[0];
 
@@ -456,8 +460,8 @@ export default function ExpensesPage() {
                 <Bar dataKey="value" radius={[6, 6, 0, 0]}>
                   {categoryBreakdown.map((entry, idx) => (
                     <Cell
-                      key={entry.name}
-                      fill={CATEGORY_COLORS[entry.name] || CHART_COLORS[idx % CHART_COLORS.length]}
+                      key={entry.key}
+                      fill={CATEGORY_COLORS[entry.key] || CHART_COLORS[idx % CHART_COLORS.length]}
                     />
                   ))}
                 </Bar>
@@ -491,8 +495,8 @@ export default function ExpensesPage() {
             >
               <option value="All">All Categories</option>
               {EXPENSE_CATEGORIES.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
+                <option key={cat.value} value={cat.value}>
+                  {cat.label}
                 </option>
               ))}
             </select>
@@ -545,7 +549,7 @@ export default function ExpensesPage() {
                       )}
                     </td>
                     <td>
-                      <Badge variant="primary">{exp.category || 'Other'}</Badge>
+                      <Badge variant="primary">{formatCategoryLabel(exp.category)}</Badge>
                     </td>
                     <td className="text-secondary">{getUserDisplayName(exp.paidBy)}</td>
                     <td>
@@ -553,7 +557,7 @@ export default function ExpensesPage() {
                         {String(exp.splitType || 'equal').replace(/^\w/, (c) => c.toUpperCase())}
                       </Badge>
                     </td>
-                    <td className="text-secondary">{formatDate(exp.date || exp.createdAt)}</td>
+                    <td className="text-secondary">{formatDate(exp.expenseDate || exp.date || exp.createdAt)}</td>
                     <td style={{ textAlign: 'right' }} className="font-bold tabular-nums">
                       {formatCurrency(exp.amount)}
                     </td>
@@ -653,8 +657,8 @@ export default function ExpensesPage() {
                 onChange={(e) => setForm((p) => ({ ...p, category: e.target.value }))}
               >
                 {EXPENSE_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
+                  <option key={cat.value} value={cat.value}>
+                    {cat.label}
                   </option>
                 ))}
               </select>

@@ -80,3 +80,53 @@ export function normalizePriority(value) {
   if (raw === 'low') return 'Low';
   return 'Medium';
 }
+
+export function normalizeCategory(value) {
+  const raw = String(value || '').trim().toLowerCase();
+  return raw || 'other';
+}
+
+export function formatCategoryLabel(value) {
+  const normalized = normalizeCategory(value);
+  return normalized.charAt(0).toUpperCase() + normalized.slice(1);
+}
+
+export function formatPaymentMethodLabel(value) {
+  const raw = String(value || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (raw === 'upi') return 'UPI';
+  if (raw === 'bank_transfer') return 'Bank Transfer';
+  if (raw === 'cash') return 'Cash';
+  if (raw === 'other' || !raw) return 'Other';
+  return raw
+    .split('_')
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+}
+
+export function toBackendTaskStatus(value) {
+  const raw = String(value || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (raw === 'in_progress' || raw === 'inprogress') return 'in_progress';
+  if (raw === 'completed' || raw === 'done') return 'completed';
+  return 'pending';
+}
+
+export function toBackendPriority(value) {
+  const raw = String(value || '').trim().toLowerCase();
+  if (raw === 'high') return 'high';
+  if (raw === 'low') return 'low';
+  return 'medium';
+}
+
+export function resolveMemberName(userOrId, members = []) {
+  if (!userOrId) return 'Roommate';
+  if (typeof userOrId === 'object') {
+    return getUserDisplayName(userOrId);
+  }
+  const targetId = String(userOrId);
+  const found = members.find((m) => {
+    const u = m.user || m;
+    return String(getEntityId(u)) === targetId;
+  });
+  if (found) return getUserDisplayName(found.user || found);
+  return targetId;
+}

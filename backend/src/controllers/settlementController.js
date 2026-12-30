@@ -7,18 +7,27 @@ const { toPaise, fromPaise } = require("../utils/money");
 
 exports.getSummary = asyncHandler(async (req, res) => {
   const household = await requireHouseholdMember(req.params.householdId, req.user._id);
+  await household.populate("members.user", "name email profileImage");
   const balances = await calculateBalances(household._id);
   const data = household.members.map((m) => ({
     user: m.user,
-    netBalance: fromPaise(balances.get(String(m.user)) || 0)
+    netBalance: fromPaise(balances.get(String(m.user?._id || m.user)) || 0)
   }));
   res.json({ success: true, balances: data });
 });
 
 exports.getSuggestions = asyncHandler(async (req, res) => {
   const household = await requireHouseholdMember(req.params.householdId, req.user._id);
+  await household.populate("members.user", "name email profileImage");
+  const memberMap = new Map(
+    household.members.map((m) => [String(m.user?._id || m.user), m.user])
+  );
   const balances = await calculateBalances(household._id);
-  const suggestions = makeSuggestions(balances);
+  const suggestions = makeSuggestions(balances).map((s) => ({
+    ...s,
+    fromUser: memberMap.get(String(s.fromUser)) || s.fromUser,
+    toUser: memberMap.get(String(s.toUser)) || s.toUser
+  }));
   res.json({ success: true, suggestions });
 });
 

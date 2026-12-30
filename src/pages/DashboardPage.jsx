@@ -33,10 +33,12 @@ import EmptyState from '../components/EmptyState';
 import NoHouseholdPrompt from '../components/NoHouseholdPrompt';
 import Badge from '../components/Badge';
 import {
+  formatCategoryLabel,
   formatCurrency,
   formatDate,
   getInitials,
-  getUserDisplayName,
+  normalizeCategory,
+  resolveMemberName,
 } from '../utils/formatters';
 import { CATEGORY_COLORS, CHART_COLORS } from '../utils/constants';
 
@@ -64,7 +66,7 @@ function DarkTooltip({ active, payload, label }) {
 }
 
 export default function DashboardPage() {
-  const { activeHousehold, activeHouseholdId, loading: householdLoading, error: householdError, refreshHouseholds } =
+  const { activeHousehold, activeHouseholdId, members, loading: householdLoading, error: householdError, refreshHouseholds } =
     useHousehold();
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -128,11 +130,11 @@ export default function DashboardPage() {
   // Safely read fields from backend dashboard response
   const householdName = dashboard?.householdName || dashboard?.household?.name || activeHousehold?.name || 'Household';
   const totalRoommates = dashboard?.totalRoommates ?? dashboard?.memberCount ?? dashboard?.membersCount ?? 0;
-  const totalExpenses = dashboard?.totalExpenses ?? dashboard?.expenseCount ?? 0;
-  const totalExpenseAmount = dashboard?.totalExpenseAmount ?? dashboard?.totalAmount ?? 0;
+  const totalExpenses = dashboard?.totalExpenseRecords ?? dashboard?.expenseCount ?? 0;
+  const totalExpenseAmount = dashboard?.totalExpenseAmount ?? dashboard?.totalExpenses ?? dashboard?.totalAmount ?? 0;
   const pendingTasks = dashboard?.pendingTasks ?? dashboard?.taskSummary?.pending ?? 0;
   const completedTasks = dashboard?.completedTasks ?? dashboard?.taskSummary?.completed ?? 0;
-  const pendingSettlements = dashboard?.pendingSettlements ?? dashboard?.settlementSummary?.pending ?? 0;
+  const pendingSettlements = dashboard?.pendingSettlements ?? dashboard?.pendingPayments ?? dashboard?.settlementSummary?.pending ?? 0;
 
   const rawBalances = Array.isArray(dashboard?.balances)
     ? dashboard.balances
@@ -149,10 +151,15 @@ export default function DashboardPage() {
         : [];
 
   const chartData = rawCategories
-    .map((item, idx) => ({
-      name: item.category || item.name || item._id || `Category ${idx + 1}`,
-      value: Number(item.total ?? item.amount ?? item.value ?? 0),
-    }))
+    .map((item, idx) => {
+      const rawName = item.category || item.name || item._id || `category-${idx + 1}`;
+      const key = normalizeCategory(rawName);
+      return {
+        key,
+        name: formatCategoryLabel(rawName),
+        value: Number(item.total ?? item.amount ?? item.value ?? 0),
+      };
+    })
     .filter((d) => d.value > 0);
 
   const recentActivities = Array.isArray(dashboard?.recentActivities)
@@ -308,8 +315,8 @@ export default function DashboardPage() {
                           >
                             {chartData.map((entry, idx) => (
                               <Cell
-                                key={entry.name}
-                                fill={CATEGORY_COLORS[entry.name] || CHART_COLORS[idx % CHART_COLORS.length]}
+                                key={entry.key}
+                                fill={CATEGORY_COLORS[entry.key] || CHART_COLORS[idx % CHART_COLORS.length]}
                               />
                             ))}
                           </Pie>
@@ -333,8 +340,8 @@ export default function DashboardPage() {
                           <Bar dataKey="value" radius={[6, 6, 0, 0]}>
                             {chartData.map((entry, idx) => (
                               <Cell
-                                key={entry.name}
-                                fill={CATEGORY_COLORS[entry.name] || CHART_COLORS[idx % CHART_COLORS.length]}
+                                key={entry.key}
+                                fill={CATEGORY_COLORS[entry.key] || CHART_COLORS[idx % CHART_COLORS.length]}
                               />
                             ))}
                           </Bar>
@@ -361,7 +368,7 @@ export default function DashboardPage() {
                             height: 10,
                             borderRadius: 3,
                             background:
-                              CATEGORY_COLORS[entry.name] || CHART_COLORS[idx % CHART_COLORS.length],
+                              CATEGORY_COLORS[entry.key] || CHART_COLORS[idx % CHART_COLORS.length],
                           }}
                         />
                         <span className="text-secondary">{entry.name}</span>
@@ -395,7 +402,7 @@ export default function DashboardPage() {
               ) : (
                 <div className="flex-col gap-3">
                   {rawBalances.map((item, idx) => {
-                    const name = getUserDisplayName(item.user || item);
+                    const name = resolveMemberName(item.user || item, members);
                     const amount = Number(item.netBalance ?? item.balance ?? item.amount ?? 0);
                     const isPositive = amount > 0.009;
                     const isNegative = amount < -0.009;
