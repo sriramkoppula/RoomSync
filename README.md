@@ -1,83 +1,195 @@
-# RoomSync — Roommate Management System (Frontend)
+# RoomSync — Roommate Management System
 
-A modern, responsive dark-theme SaaS frontend for the **Roommate Management System** internship project, built with **React**, **Vite**, **React Router**, **Axios**, **Lucide React**, and **Recharts**.
-
-> **Scope:** This repository contains **frontend code only**. Backend services, database management, expense splitting logic, task assignment APIs, and settlement calculations are handled by the backend API server at `http://localhost:5000/api`.
+A full-stack roommate management application that helps roommates manage shared households, expenses, tasks, and settlements through a modern, responsive dark-themed interface.
 
 ## Tech Stack
 
-- **React 18** + **Vite 6** (JavaScript)
-- **React Router v7** (protected routing & nested layout shell)
-- **Axios** (centralized API client with JWT interceptor & error handling)
-- **Lucide React** (clean icons)
-- **Recharts** (interactive expense category pie & bar charts)
-- **CSS3** (custom dark SaaS design system with responsive breakpoints)
+### Frontend
+- React 18 + Vite 6 (JavaScript)
+- React Router v7
+- Axios
+- Lucide React
+- Recharts
+- CSS3
+
+### Backend
+- Node.js
+- Express.js
+- MongoDB with Mongoose
+- JWT Authentication
+- REST API
 
 ## Features & Modules
 
-- **Authentication**: Login, Registration, client-side validation, JWT persistence in `localStorage`, automatic `Authorization: Bearer <token>` header injection, `/auth/me` profile fetch, protected routes, and logout.
-- **Dashboard**: Household name, total roommates, total expenses & amount, pending/completed tasks, pending settlements, roommate net balances, interactive Pie/Bar expense category chart, and recent activities.
-- **Households**: Create household, view household list & details, join via invite code, copy invite code, view members, and remove members.
-- **Expenses**: Add, edit, view, filter, search, and delete expenses across `Rent`, `Groceries`, `Electricity`, `Water`, `Internet`, `Maintenance`, `Transport`, and `Other`. Supports **Equal**, **Custom**, and **Percentage** splits with live validation and category breakdown chart.
-- **Tasks**: Create, edit, assign to roommates, set due dates & priorities (`Low`, `Medium`, `High`), inline status updates (`Pending`, `In Progress`, `Completed`), delete tasks, and toggle between **List View** and **Calendar View**.
-- **Settlements & Payments**: Net balance breakdown, simplified payment suggestions with one-click pre-fill, manual payment recording (`Cash`, `UPI`, `Bank Transfer`, `Other`), confirm/reject pending payments, and payment history table. *(Manual confirmations only — no payment gateway.)*
+### 1. Authentication
+- User registration and login
+- Client-side and server-side validation
+- JWT authentication
+- Protected routes
+- Automatic authorization headers
+- Profile fetching and logout
+
+### 2. Dashboard
+- Household overview and roommate count
+- Total expenses and expense amount
+- Pending and completed tasks
+- Pending settlements
+- Roommate net balances
+- Expense category charts
+- Recent activities
+
+### 3. Households
+- Create and view households
+- Join using invite codes
+- View household members
+- Copy invite codes
+- Manage household membership
+
+### 4. Expenses
+- Add, edit, view, filter, search, and delete expenses
+- Categories: Rent, Groceries, Electricity, Water, Internet, Maintenance, Transport, and Other
+- Equal, Custom, and Percentage expense splitting
+- Expense summaries and category breakdowns
+
+### 5. Tasks
+- Create, edit, assign, and delete tasks
+- Set due dates and priorities
+- Update task statuses
+- List and Calendar views
+
+### 6. Settlements & Payments
+- View roommate net balances
+- Simplified payment suggestions
+- Record manual payments
+- Payment methods: Cash, UPI, Bank Transfer, and Other
+- Confirm or reject pending payments
+- View payment history
+
+> **Note:** Payments are manually recorded and confirmed. No payment gateway is integrated.
 
 ## Project Structure
 
 ```text
-src/
-  components/   # Reusable UI components (StatCard, Modal, ConfirmDialog, Badge, EmptyState, etc.)
-  context/      # AuthContext, HouseholdContext, ToastContext
-  hooks/        # useAuth, useHousehold, useToast
-  layouts/      # AppLayout (sidebar + topbar) and AuthLayout (split-screen)
-  pages/        # Login, Register, Dashboard, Households, Expenses, Tasks, Settlements
-  services/     # Centralized Axios instance + domain API services
-  styles/       # Design tokens (variables.css), global.css, layout.css
-  utils/        # Constants, formatters, validators
+RoomSync/
+├── backend/
+│   ├── src/
+│   ├── package.json
+│   └── ...
+├── src/
+│   ├── components/
+│   ├── context/
+│   ├── hooks/
+│   ├── layouts/
+│   ├── pages/
+│   ├── services/
+│   ├── styles/
+│   └── utils/
+├── .env.example
+├── .gitignore
+├── index.html
+├── package.json
+├── package-lock.json
+├── vite.config.js
+└── README.md
 ```
 
 ## Getting Started
 
-### 1. Install Dependencies
+### Prerequisites
+- Node.js and npm
+- MongoDB Atlas account or a MongoDB instance
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/sriramkoppula/RoomSync.git
+cd RoomSync
+```
+
+### 2. Install frontend dependencies
 
 ```bash
 npm install
 ```
 
-### 2. Configure Environment
+### 3. Install backend dependencies
 
-Create or verify `.env` in the project root (see `.env.example`):
-
-```env
-VITE_API_BASE_URL=http://localhost:5000/api
+```bash
+cd backend
+npm install
 ```
 
-### 3. Start the Development Server
+### 4. Configure environment variables
+
+Configure the backend environment variables using the backend's environment example or configuration requirements.
+
+Configure the frontend `.env` in the project root:
+
+```env
+VITE_API_BASE_URL=http://localhost:8000/api
+```
+
+Do not commit real database credentials, JWT secrets, or other sensitive environment values.
+
+### 5. Start the backend
+
+From the `backend` directory:
 
 ```bash
 npm run dev
 ```
 
-The app runs at `http://localhost:5173`.
+- **Backend URL:** http://localhost:8000
+- **Health check:** http://localhost:8000/api/health
 
-### 4. Production Build
+### 6. Start the frontend
+
+Open another terminal in the project root:
+
+```bash
+npm run dev
+```
+
+- **Frontend URL:** http://localhost:5173
+
+## Production Build
+
+From the project root:
 
 ```bash
 npm run build
 npm run preview
 ```
 
-## API Endpoints Integrated
+## API Integration
 
-All requests use `VITE_API_BASE_URL` (default `http://localhost:5000/api`) and automatically attach `Authorization: Bearer <token>`:
+The frontend communicates with the backend through a centralized Axios API client.
 
-- **Auth**: `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `POST /auth/logout`
-- **Households**: `POST /households`, `GET /households`, `POST /households/join`, `GET /households/:id`, `GET /households/:id/members`, `DELETE /households/:id/members/:userId`
-- **Expenses**: `POST /expenses`, `GET /expenses/:householdId`, `GET /expenses/:householdId/summary`, `GET /expenses/single/:id`, `PUT /expenses/:id`, `DELETE /expenses/:id`
-- **Tasks**: `POST /tasks`, `GET /tasks/:householdId`, `PUT /tasks/:id`, `PATCH /tasks/:id/status`, `DELETE /tasks/:id`
-- **Settlements**: `GET /settlements/:householdId`, `GET /settlements/:householdId/suggestions`, `GET /settlements/:householdId/history`, `POST /settlements`, `PATCH /settlements/:id/status`
-- **Dashboard**: `GET /dashboard/:householdId`
+**Integrated modules:**
+- Authentication
+- Households
+- Expenses
+- Tasks
+- Settlements
+- Dashboard
+
+Default API base URL: `http://localhost:8000/api`
 
 ## Error Handling
 
-The centralized Axios interceptor in `src/services/api.js` handles `400`, `401`, `403`, `404`, `500`, timeout, and network errors cleanly. Failed backend requests display clear error banners with retry controls rather than replacing responses with dummy data.
+The centralized Axios client handles API errors, authentication failures, network issues, and request timeouts.
+
+## Project Status
+
+RoomSync includes an integrated React frontend and Node.js backend with MongoDB persistence.
+
+Final end-to-end testing should verify registration, login, household operations, expenses, splitting calculations, settlements, tasks, and logout.
+
+## Contributors
+
+- **Frontend and project integration:** Sriram Koppula
+- **Backend collaboration:** Ujjwal Singh (`ujjwaldev07`)
+
+## Repository
+
+[GitHub — RoomSync](https://github.com/sriramkoppula/RoomSync)
